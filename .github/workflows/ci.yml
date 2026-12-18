@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: CiOnly_Passw0rd
+        ports: ['1433:1433']
+    env:
+      PG_DSN: host=localhost user=postgres password=postgres dbname=postgres
+      MSSQL_HOST: localhost
+      MSSQL_USER: sa
+      MSSQL_PASSWORD: CiOnly_Passw0rd
+      SQL_TEST_REQUIRE_ALL: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - name: Wait for SQL Server
+        shell: python
+        run: |
+          import os, time, pymssql
+          for _ in range(60):
+              try:
+                  pymssql.connect(server="localhost", user="sa", password=os.environ["MSSQL_PASSWORD"]).close()
+                  break
+              except pymssql.Error:
+                  time.sleep(2)
+          else:
+              raise SystemExit("SQL Server did not start in 120 s")
+      - run: pytest -v

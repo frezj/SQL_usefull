@@ -1,0 +1,5 @@
+pytest>=7
+ruff>=0.5
+psycopg[binary]>=3.1
+pymssql>=2.3
+chdb>=4
